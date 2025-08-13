@@ -1,0 +1,245 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql" // hoặc "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            Int      @id @default(autoincrement())
+  username      String   @unique
+  hash_password String
+  gender        String
+  address       String
+  phone         String   @unique
+  status        Boolean  @default(true)
+  role_id       Int
+  role          Role     @relation(fields: [role_id], references: [id])
+
+  orders        Order[]
+  reviews       Review[]
+
+  @@map("users")
+}
+
+model Role {
+  id    Int     @id @default(autoincrement())
+  name  String
+  users User[]
+
+  @@map("roles")
+}
+
+model Category {
+  id        Int        @id @default(autoincrement())
+  name      String
+  slug      String     @unique
+  status    Boolean    @default(true)
+  parent_id Int?
+  parent    Category?  @relation("CategoryParent", fields: [parent_id], references: [id])
+  children  Category[] @relation("CategoryParent")
+
+  attributes CategoryAttribute[]
+  products   Product[]
+  promotions CategoryPromotion[]
+
+  @@map("categories")
+}
+
+model CategoryAttribute {
+  id          Int      @id @default(autoincrement())
+  category_id Int
+  attribute   String
+  value       String
+
+  category Category @relation(fields: [category_id], references: [id])
+
+  @@map("category_attributes")
+}
+
+model Product {
+  id           Int                @id @default(autoincrement())
+  name         String
+  description  String
+  manufacturer String
+  slug         String             @unique
+  status       Boolean            @default(true)
+  category_id  Int
+  category     Category           @relation(fields: [category_id], references: [id])
+
+  attributes   ProductAttribute[]
+  variants     Variant[]
+  images       ProductImage[]
+  orderItems   OrderItem[]
+  reviews      Review[]
+
+  promotions   ProductPromotion[]
+  buyGetAsGift BuyGetPromotion[] @relation("GetProduct")
+  buyGetAsTrigger BuyGetPromotion[] @relation("BuyProduct")
+
+  @@map("products")
+}
+
+model ProductAttribute {
+  id         Int                @id @default(autoincrement())
+  product_id Int
+  name       String
+
+  product    Product            @relation(fields: [product_id], references: [id])
+  values     AttributeValue[]
+
+  @@map("product_attributes")
+}
+
+model AttributeValue {
+  id                  Int                @id @default(autoincrement())
+  product_attribute_id Int
+  value               String
+
+  attribute           ProductAttribute   @relation(fields: [product_attribute_id], references: [id])
+  variantValues       VariantValue[]
+
+  @@map("attribute_values")
+}
+
+model Variant {
+  id          Int              @id @default(autoincrement())
+  product_id  Int
+  name        String
+  price       Decimal          @db.Decimal(10, 2)
+  promotion   Decimal          @db.Decimal(10, 2)
+  stock       Int
+  status      Boolean          @default(true)
+
+  product     Product          @relation(fields: [product_id], references: [id])
+  values      VariantValue[]
+  orderItems  OrderItem[]
+
+  @@map("variants")
+}
+
+model VariantValue {
+  id                 Int             @id @default(autoincrement())
+  variant_id         Int
+  attribute_value_id Int
+
+  variant            Variant         @relation(fields: [variant_id], references: [id])
+  attribute_value    AttributeValue @relation(fields: [attribute_value_id], references: [id])
+
+  @@unique([variant_id, attribute_value_id])
+  @@map("variant_values")
+}
+
+model ProductImage {
+  id         Int    @id @default(autoincrement())
+  url        String
+  product_id Int
+
+  product Product @relation(fields: [product_id], references: [id])
+
+  @@map("product_images")
+}
+
+model Order {
+  id         Int          @id @default(autoincrement())
+  user_id    Int
+  status     String       // e.g. pending, paid, shipped
+  total      Decimal      @db.Decimal(10, 2)
+  created_at DateTime     @default(now())
+  updated_at DateTime     @updatedAt
+
+  user       User         @relation(fields: [user_id], references: [id])
+  items      OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id         Int       @id @default(autoincrement())
+  order_id   Int
+  product_id Int
+  variant_id Int?
+  name       String
+  quantity   Int
+  price      Decimal    @db.Decimal(10, 2)
+  promotion  Decimal    @db.Decimal(10, 2)
+
+  order      Order     @relation(fields: [order_id], references: [id])
+  product    Product   @relation(fields: [product_id], references: [id])
+  variant    Variant?  @relation(fields: [variant_id], references: [id])
+
+  @@map("order_items")
+}
+
+model Review {
+  id         Int       @id @default(autoincrement())
+  user_id    Int
+  product_id Int
+  rating     Int
+  content    String?
+  created_at DateTime  @default(now())
+
+  user    User    @relation(fields: [user_id], references: [id])
+  product Product @relation(fields: [product_id], references: [id])
+
+  @@unique([user_id, product_id])
+  @@map("reviews")
+}
+
+model Promotion {
+  id              Int                 @id @default(autoincrement())
+  name            String
+  description     String?
+  discount_type   String              // "percentage", "fixed", "free", "buy_x_get_y"
+  discount_value  Decimal?           @db.Decimal(10, 2)
+  start_date      DateTime
+  end_date        DateTime
+  status          Boolean             @default(true)
+
+  product_promotions   ProductPromotion[]
+  category_promotions  CategoryPromotion[]
+  buy_get_promotions   BuyGetPromotion[]
+
+  @@map("promotions")
+}
+
+model ProductPromotion {
+  id           Int       @id @default(autoincrement())
+  product_id   Int
+  promotion_id Int
+
+  product   Product   @relation(fields: [product_id], references: [id])
+  promotion Promotion @relation(fields: [promotion_id], references: [id])
+
+  @@unique([product_id, promotion_id])
+  @@map("product_promotions")
+}
+
+model CategoryPromotion {
+  id           Int       @id @default(autoincrement())
+  category_id  Int
+  promotion_id Int
+
+  category  Category  @relation(fields: [category_id], references: [id])
+  promotion Promotion @relation(fields: [promotion_id], references: [id])
+
+  @@unique([category_id, promotion_id])
+  @@map("category_promotions")
+}
+
+model BuyGetPromotion {
+  id              Int       @id @default(autoincrement())
+  promotion_id    Int
+  buy_product_id  Int       // Sản phẩm điều kiện
+  get_product_id  Int       // Sản phẩm được tặng
+  get_quantity    Int
+  auto_add        Boolean   @default(true)
+
+  promotion       Promotion @relation(fields: [promotion_id], references: [id])
+  buy_product     Product   @relation("BuyProduct", fields: [buy_product_id], references: [id])
+  get_product     Product   @relation("GetProduct", fields: [get_product_id], references: [id])
+
+  @@map("buy_get_promotions")
+}
